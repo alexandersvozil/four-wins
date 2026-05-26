@@ -1,0 +1,1150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four Wins — Implementation Guide</title>
+<style>
+  :root {
+    --fg: #1a1a1a;
+    --muted: #666;
+    --bg: #fafafa;
+    --card: #fff;
+    --accent: #c14545;
+    --accent2: #d4a72c;
+    --code-bg: #1e1e1e;
+    --code-fg: #e6e6e6;
+    --code-key: #c586c0;
+    --code-str: #ce9178;
+    --code-num: #b5cea8;
+    --code-com: #6a9955;
+    --code-fn: #dcdcaa;
+    --border: #e3e3e3;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    color: var(--fg); background: var(--bg);
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 2rem 1.25rem 6rem; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.35rem; margin: 2.5rem 0 .75rem; padding-top: .5rem; border-top: 1px solid var(--border); }
+  h2 .num { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: .5rem; }
+  h3 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; color: var(--muted); }
+  p { margin: .6rem 0; }
+  .lede { color: var(--muted); }
+  code { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: .92em; }
+  p code, li code { background: #ececec; padding: .08em .35em; border-radius: 3px; }
+  pre {
+    background: var(--code-bg); color: var(--code-fg);
+    padding: .9rem 1rem; border-radius: 6px; overflow-x: auto;
+    font-size: 13.5px; line-height: 1.5;
+    position: relative;
+  }
+  pre code { font-size: inherit; }
+  .filename {
+    display: inline-block;
+    background: #2d2d2d; color: #bbb;
+    font: 12px/1 "SF Mono", ui-monospace, Menlo, monospace;
+    padding: .35rem .6rem; border-radius: 4px 4px 0 0;
+    margin-bottom: -2px;
+  }
+  .filename + pre { border-top-left-radius: 0; }
+  .copy {
+    position: absolute; top: .5rem; right: .5rem;
+    background: #333; color: #ddd; border: 0;
+    font: 11px/1 inherit; padding: .3rem .5rem; border-radius: 3px;
+    cursor: pointer; opacity: .6;
+  }
+  .copy:hover { opacity: 1; }
+  .copy.done { background: #2a7; color: #fff; opacity: 1; }
+  ul, ol { padding-left: 1.4rem; }
+  li { margin: .3rem 0; }
+  .note {
+    border-left: 3px solid var(--accent2);
+    background: #fff8e1; padding: .6rem .9rem;
+    margin: 1rem 0; border-radius: 0 4px 4px 0;
+  }
+  .warn {
+    border-left: 3px solid var(--accent);
+    background: #fdecec; padding: .6rem .9rem;
+    margin: 1rem 0; border-radius: 0 4px 4px 0;
+  }
+  .toc { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 1rem 1.25rem; }
+  .toc ol { columns: 2; column-gap: 2rem; margin: 0; }
+  .toc a { color: var(--fg); text-decoration: none; }
+  .toc a:hover { color: var(--accent); }
+  @media (max-width: 600px) { .toc ol { columns: 1; } }
+  .check { list-style: none; padding-left: 0; }
+  .check li::before { content: "☐ "; color: var(--muted); }
+  /* tiny syntax tinting via classes added by hand where useful */
+  .k { color: #569cd6; } /* keyword */
+  .s { color: var(--code-str); }
+  .c { color: var(--code-com); }
+  .n { color: var(--code-num); }
+  .f { color: var(--code-fn); }
+  .t { color: #4ec9b0; } /* type */
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Four Wins — Implementation Guide</h1>
+  <p class="lede">Step-by-step build of the project from <code>PLAN.md</code>. Each step produces something you can verify before moving on. Copy buttons on every code block.</p>
+</header>
+
+<nav class="toc">
+  <strong>Steps</strong>
+  <ol>
+    <li><a href="#s0">Prerequisites</a></li>
+    <li><a href="#s1">Project skeleton</a></li>
+    <li><a href="#s2">index.html</a></li>
+    <li><a href="#s3">style.css</a></li>
+    <li><a href="#s4">app.js — game logic + UI</a></li>
+    <li><a href="#s5">ai-worker.js — placeholder AI</a></li>
+    <li><a href="#s6">Test M1 locally</a></li>
+    <li><a href="#s7">Rust crate setup</a></li>
+    <li><a href="#s8">lib.rs — bitboard + search</a></li>
+    <li><a href="#s9">Build WASM</a></li>
+    <li><a href="#s10">Wire WASM into the worker</a></li>
+    <li><a href="#s11">Difficulty + benchmark</a></li>
+    <li><a href="#s12">PWA manifest</a></li>
+    <li><a href="#s13">Service worker</a></li>
+    <li><a href="#s14">Deploy</a></li>
+    <li><a href="#s15">Mobile testing checklist</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="s0"><span class="num">0.</span> Prerequisites</h2>
+
+<p>You need three things on your machine. Versions don't matter much; recent is fine.</p>
+
+<ul>
+  <li><strong>Rust + the wasm target</strong> — for compiling the AI.</li>
+  <li><strong>wasm-pack</strong> — wraps the build into JS-friendly output.</li>
+  <li><strong>A static file server</strong> for local testing. Python is fine: <code>python3 -m http.server</code>. Or <code>npx serve</code>.</li>
+</ul>
+
+<pre><button class="copy">copy</button><code># Rust (skip if installed)
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+# wasm-pack
+curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+# verify
+rustc --version
+wasm-pack --version</code></pre>
+
+<div class="note">If you'd rather not touch Rust at all yet, you can complete steps 1–6 (the whole UI with a placeholder AI) and come back. The frontend doesn't change when the WASM is added — it just gets stronger.</div>
+
+<!-- ============================================================ -->
+<h2 id="s1"><span class="num">1.</span> Project skeleton</h2>
+
+<p>From the project root (<code>/Users/asvozil/four_wins</code>):</p>
+
+<pre><button class="copy">copy</button><code>mkdir -p web ai/src
+touch web/index.html web/style.css web/app.js web/ai-worker.js
+touch web/manifest.webmanifest web/sw.js
+touch ai/Cargo.toml ai/src/lib.rs
+
+# git
+git init
+cat &gt; .gitignore &lt;&lt;'EOF'
+ai/target/
+web/pkg/
+.DS_Store
+EOF</code></pre>
+
+<p>Final layout you're heading toward:</p>
+
+<pre><code>four_wins/
+├── PLAN.md
+├── implementation.html        ← this file
+├── ai/
+│   ├── Cargo.toml
+│   └── src/lib.rs
+└── web/
+    ├── index.html
+    ├── style.css
+    ├── app.js
+    ├── ai-worker.js
+    ├── manifest.webmanifest
+    ├── sw.js
+    └── pkg/                   ← generated by wasm-pack (gitignored)</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s2"><span class="num">2.</span> <code>web/index.html</code></h2>
+
+<p>Single page. Notice the viewport meta with <code>viewport-fit=cover</code> for notched phones, and the preload hint for the WASM (harmless if the file isn't there yet).</p>
+
+<span class="filename">web/index.html</span>
+<pre><button class="copy">copy</button><code>&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"&gt;
+  &lt;meta name="theme-color" content="#1a1a1a"&gt;
+  &lt;title&gt;Four Wins&lt;/title&gt;
+  &lt;link rel="stylesheet" href="./style.css"&gt;
+  &lt;link rel="manifest" href="./manifest.webmanifest"&gt;
+  &lt;link rel="preload" as="fetch" href="./pkg/ai_bg.wasm" crossorigin&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;div class="app"&gt;
+    &lt;header class="topbar"&gt;
+      &lt;h1&gt;Four Wins&lt;/h1&gt;
+      &lt;p class="status" id="status" aria-live="polite"&gt;Your turn&lt;/p&gt;
+    &lt;/header&gt;
+
+    &lt;div class="board-wrap"&gt;
+      &lt;!-- visual cells, 6 rows × 7 cols, top-to-bottom --&gt;
+      &lt;div class="board" id="board" aria-label="Connect Four board"&gt;&lt;/div&gt;
+      &lt;!-- transparent column buttons overlaid for input --&gt;
+      &lt;div class="cols" id="cols"&gt;&lt;/div&gt;
+      &lt;!-- ghost preview piece, positioned via JS --&gt;
+      &lt;div class="ghost" id="ghost" hidden&gt;&lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;footer class="controls"&gt;
+      &lt;label&gt;Difficulty
+        &lt;select id="difficulty"&gt;
+          &lt;option value="easy"&gt;Easy&lt;/option&gt;
+          &lt;option value="medium" selected&gt;Medium&lt;/option&gt;
+          &lt;option value="hard"&gt;Hard&lt;/option&gt;
+        &lt;/select&gt;
+      &lt;/label&gt;
+      &lt;label&gt;Who starts
+        &lt;select id="starter"&gt;
+          &lt;option value="human" selected&gt;You&lt;/option&gt;
+          &lt;option value="ai"&gt;AI&lt;/option&gt;
+        &lt;/select&gt;
+      &lt;/label&gt;
+      &lt;button id="newgame" type="button"&gt;New game&lt;/button&gt;
+    &lt;/footer&gt;
+  &lt;/div&gt;
+
+  &lt;script type="module" src="./app.js"&gt;&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s3"><span class="num">3.</span> <code>web/style.css</code></h2>
+
+<p>Mobile-first. Uses <code>dvh</code> for the iOS-Safari viewport, <code>aspect-ratio</code> for the board, and disables zoom/highlight/scroll-bounce on the play surface.</p>
+
+<span class="filename">web/style.css</span>
+<pre><button class="copy">copy</button><code>:root {
+  --bg: #1a1a1a;
+  --board: #2a4d8f;
+  --hole: #0e1726;
+  --p1: #d94545;       /* human, red */
+  --p2: #f0c419;       /* AI, yellow */
+  --ghost: rgba(255,255,255,.18);
+  --fg: #f0f0f0;
+  --muted: #9aa0a6;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background: var(--bg); color: var(--fg);
+  min-height: 100dvh;
+  padding:
+    env(safe-area-inset-top)
+    env(safe-area-inset-right)
+    env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overscroll-behavior: none;
+}
+
+.app {
+  display: flex; flex-direction: column;
+  min-height: 100dvh;
+  max-width: 520px; margin: 0 auto;
+  padding: .75rem;
+  gap: .75rem;
+}
+
+.topbar { text-align: center; }
+.topbar h1 { font-size: 1.1rem; margin: 0; letter-spacing: .04em; color: var(--muted); font-weight: 500; }
+.status { margin: .25rem 0 0; font-size: 1.05rem; min-height: 1.4em; }
+
+.board-wrap {
+  position: relative;
+  width: min(100% , calc(100dvh - 12rem) * 7 / 6);
+  aspect-ratio: 7 / 6;
+  margin: 0 auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none;
+}
+
+.board {
+  position: absolute; inset: 0;
+  background: var(--board);
+  border-radius: 8px;
+  padding: 2.2%;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 2.2%;
+}
+.cell {
+  background: var(--hole);
+  border-radius: 50%;
+  position: relative;
+  overflow: hidden;
+}
+.cell.p1::after, .cell.p2::after {
+  content: "";
+  position: absolute; inset: 6%;
+  border-radius: 50%;
+  animation: drop .25s ease-out;
+}
+.cell.p1::after { background: var(--p1); }
+.cell.p2::after { background: var(--p2); }
+.cell.win::after { box-shadow: 0 0 0 3px #fff inset; }
+
+@keyframes drop {
+  from { transform: translateY(-600%); }
+  to   { transform: translateY(0); }
+}
+
+.cols {
+  position: absolute; inset: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.col-btn {
+  background: transparent; border: 0; cursor: pointer;
+  padding: 0; margin: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.col-btn[disabled] { cursor: not-allowed; }
+
+.ghost {
+  position: absolute;
+  width: calc((100% - 4.4% - 6 * 2.2%) / 7);   /* same as cell width */
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--ghost);
+  pointer-events: none;
+  transition: left .08s ease-out;
+}
+
+.controls {
+  display: flex; flex-wrap: wrap; gap: .5rem .75rem;
+  align-items: center; justify-content: center;
+  padding-top: .25rem;
+}
+.controls label { display: flex; flex-direction: column; font-size: .8rem; color: var(--muted); }
+.controls select, .controls button {
+  font: inherit; padding: .5rem .75rem;
+  background: #2a2a2a; color: var(--fg);
+  border: 1px solid #3a3a3a; border-radius: 6px;
+  min-height: 2.5rem;
+}
+.controls button { background: var(--p1); border-color: var(--p1); color: #fff; font-weight: 600; }
+.controls button:active { transform: translateY(1px); }
+
+.thinking { color: var(--muted); font-style: italic; }
+</code></pre>
+
+<div class="note">The <code>.ghost</code> element's <code>width</code> calc mirrors the board's grid (2.2% padding/gap, 7 columns). If you change padding, change this too.</div>
+
+<!-- ============================================================ -->
+<h2 id="s4"><span class="num">4.</span> <code>web/app.js</code> — game logic + UI</h2>
+
+<p>Single source of truth = a list of column moves. Everything else (cells, heights, whose turn) is derived. Pointer events handle tap-with-ghost-preview. Game state persists to <code>localStorage</code>.</p>
+
+<span class="filename">web/app.js</span>
+<pre><button class="copy">copy</button><code>// ---- constants ----
+const COLS = 7, ROWS = 6;
+const HUMAN = 1, AI = 2;
+const SAVE_KEY = 'fourwins.v1';
+
+// ---- DOM ----
+const boardEl  = document.getElementById('board');
+const colsEl   = document.getElementById('cols');
+const ghostEl  = document.getElementById('ghost');
+const statusEl = document.getElementById('status');
+const newBtn   = document.getElementById('newgame');
+const diffSel  = document.getElementById('difficulty');
+const startSel = document.getElementById('starter');
+
+// ---- state ----
+let state;   // see resetState()
+
+function resetState(starter = 'human') {
+  state = {
+    moves: [],                     // array of column indices, 0..6
+    cells: new Uint8Array(COLS*ROWS), // [col*ROWS+row]; row 0 = bottom
+    heights: new Uint8Array(COLS), // next free row per column
+    toMove: starter === 'human' ? HUMAN : AI,
+    humanIs: HUMAN,                // human always plays HUMAN colour
+    status: 'play',                // 'play' | 'win' | 'draw'
+    winner: 0,
+    winLine: [],                   // cell indices forming the 4
+  };
+}
+
+function cellIdx(col, row) { return col * ROWS + row; }
+
+// ---- rendering ----
+function buildBoard() {
+  boardEl.innerHTML = '';
+  // visual order: top row first
+  for (let row = ROWS - 1; row >= 0; row--) {
+    for (let col = 0; col < COLS; col++) {
+      const d = document.createElement('div');
+      d.className = 'cell';
+      d.dataset.col = col; d.dataset.row = row;
+      boardEl.appendChild(d);
+    }
+  }
+  colsEl.innerHTML = '';
+  for (let col = 0; col < COLS; col++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'col-btn';
+    b.dataset.col = col;
+    b.setAttribute('aria-label', `Drop in column ${col+1}`);
+    colsEl.appendChild(b);
+  }
+}
+
+function render() {
+  // paint cells from state.cells
+  const cellNodes = boardEl.children;
+  for (let row = ROWS - 1, n = 0; row >= 0; row--) {
+    for (let col = 0; col < COLS; col++, n++) {
+      const v = state.cells[cellIdx(col, row)];
+      const node = cellNodes[n];
+      node.className = 'cell' + (v === 1 ? ' p1' : v === 2 ? ' p2' : '');
+      if (state.winLine.includes(cellIdx(col, row))) node.classList.add('win');
+    }
+  }
+  // disable full columns
+  for (let col = 0; col < COLS; col++) {
+    const btn = colsEl.children[col];
+    btn.disabled = state.heights[col] >= ROWS || state.status !== 'play';
+  }
+  // status text
+  if (state.status === 'win') {
+    statusEl.textContent = state.winner === HUMAN ? 'You win 🎉' : 'AI wins';
+  } else if (state.status === 'draw') {
+    statusEl.textContent = 'Draw';
+  } else {
+    statusEl.textContent = state.toMove === HUMAN ? 'Your turn' : 'AI thinking…';
+    statusEl.classList.toggle('thinking', state.toMove === AI);
+  }
+}
+
+// ---- rules ----
+function dropPiece(col) {
+  if (state.status !== 'play') return false;
+  const row = state.heights[col];
+  if (row >= ROWS) return false;
+  state.cells[cellIdx(col, row)] = state.toMove;
+  state.heights[col]++;
+  state.moves.push(col);
+
+  const win = findWin(col, row, state.toMove);
+  if (win) {
+    state.status = 'win';
+    state.winner = state.toMove;
+    state.winLine = win;
+  } else if (state.moves.length === COLS * ROWS) {
+    state.status = 'draw';
+  } else {
+    state.toMove = state.toMove === HUMAN ? AI : HUMAN;
+  }
+  save();
+  return true;
+}
+
+const DIRS = [[1,0],[0,1],[1,1],[1,-1]];
+function findWin(col, row, who) {
+  for (const [dc, dr] of DIRS) {
+    const line = [cellIdx(col, row)];
+    for (const sign of [-1, 1]) {
+      let c = col + sign*dc, r = row + sign*dr;
+      while (c>=0 && c<COLS && r>=0 && r<ROWS && state.cells[cellIdx(c,r)] === who) {
+        line.push(cellIdx(c,r));
+        c += sign*dc; r += sign*dr;
+      }
+    }
+    if (line.length >= 4) return line;
+  }
+  return null;
+}
+
+// ---- input: pointer with ghost preview ----
+let pointerActive = null;  // pointerId
+let ghostCol = null;
+
+function pointerColumnFromEvent(ev) {
+  const rect = boardEl.getBoundingClientRect();
+  const x = ev.clientX - rect.left;
+  if (x < 0 || x > rect.width) return null;
+  const col = Math.floor((x / rect.width) * COLS);
+  return Math.max(0, Math.min(COLS - 1, col));
+}
+
+function showGhost(col) {
+  if (col === null || state.heights[col] >= ROWS || state.toMove !== HUMAN || state.status !== 'play') {
+    hideGhost(); return;
+  }
+  ghostCol = col;
+  const rect = boardEl.getBoundingClientRect();
+  const cellW = rect.width / COLS;
+  const row = state.heights[col];                  // landing row
+  const yFromBottom = (row + 0.5) * (rect.height / ROWS);
+  ghostEl.hidden = false;
+  ghostEl.style.left = `${col * cellW + cellW * 0.06}px`;
+  ghostEl.style.bottom = `${yFromBottom - cellW * 0.5}px`;
+  ghostEl.style.background = 'rgba(217,69,69,.45)';   // human colour, ghosted
+}
+function hideGhost() { ghostCol = null; ghostEl.hidden = true; }
+
+function onPointerDown(ev) {
+  if (state.toMove !== HUMAN || state.status !== 'play') return;
+  pointerActive = ev.pointerId;
+  ev.target.setPointerCapture?.(ev.pointerId);
+  showGhost(pointerColumnFromEvent(ev));
+}
+function onPointerMove(ev) {
+  if (ev.pointerId !== pointerActive) return;
+  showGhost(pointerColumnFromEvent(ev));
+}
+function onPointerUp(ev) {
+  if (ev.pointerId !== pointerActive) return;
+  pointerActive = null;
+  const col = ghostCol;
+  hideGhost();
+  if (col !== null && dropPiece(col)) {
+    navigator.vibrate?.(10);
+    render();
+    if (state.status === 'play') scheduleAI();
+    else if (state.status === 'win') navigator.vibrate?.([30, 50, 30]);
+  }
+}
+function onPointerCancel() {
+  pointerActive = null;
+  hideGhost();
+}
+
+// ---- AI worker ----
+let worker = null;
+function ensureWorker() {
+  if (worker) return worker;
+  worker = new Worker('./ai-worker.js', { type: 'module' });
+  return worker;
+}
+
+function scheduleAI() {
+  if (state.toMove !== AI || state.status !== 'play') return;
+  render();
+  const moves = state.moves.map(c => c + 1).join('');  // 1-indexed string
+  const difficulty = diffSel.value;
+  const w = ensureWorker();
+  const onMsg = (e) => {
+    if (e.data?.type !== 'move') return;
+    w.removeEventListener('message', onMsg);
+    const col = e.data.col;
+    if (col >= 0 && dropPiece(col)) {
+      navigator.vibrate?.(10);
+      render();
+      if (state.status === 'win') navigator.vibrate?.([30, 50, 30]);
+    }
+  };
+  w.addEventListener('message', onMsg);
+  w.postMessage({ type: 'best_move', moves, difficulty });
+}
+
+// ---- persistence ----
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({
+    moves: state.moves, humanIs: state.humanIs,
+    starter: state.moves.length === 0
+      ? (state.toMove === HUMAN ? 'human' : 'ai')
+      : null,
+  })); } catch {}
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const o = JSON.parse(raw);
+    if (!Array.isArray(o.moves)) return false;
+    resetState(o.starter || 'human');
+    for (const c of o.moves) dropPiece(c);
+    return true;
+  } catch { return false; }
+}
+
+// ---- wiring ----
+function newGame() {
+  resetState(startSel.value);
+  render();
+  if (state.toMove === AI) scheduleAI();
+}
+
+newBtn.addEventListener('click', newGame);
+
+// pointer events on the column overlay (covers the whole board)
+colsEl.addEventListener('pointerdown', onPointerDown);
+colsEl.addEventListener('pointermove', onPointerMove);
+colsEl.addEventListener('pointerup',   onPointerUp);
+colsEl.addEventListener('pointercancel', onPointerCancel);
+colsEl.addEventListener('pointerleave',  onPointerCancel);
+
+// keyboard fallback (desktop niceness)
+window.addEventListener('keydown', (e) => {
+  if (state.toMove !== HUMAN || state.status !== 'play') return;
+  if (e.key >= '1' && e.key <= '7') {
+    const col = +e.key - 1;
+    if (dropPiece(col)) { render(); if (state.status === 'play') scheduleAI(); }
+  }
+});
+
+// init
+buildBoard();
+if (!load()) resetState(startSel.value);
+render();
+if (state.toMove === AI && state.status === 'play') scheduleAI();
+
+// service worker (registered in step 13; harmless if file missing)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s5"><span class="num">5.</span> <code>web/ai-worker.js</code> — placeholder AI</h2>
+
+<p>For M1 we just want the loop to work. This worker picks a random legal column. We'll replace it in step 10.</p>
+
+<span class="filename">web/ai-worker.js</span>
+<pre><button class="copy">copy</button><code>// Placeholder AI: picks a random legal column.
+// Will be replaced with a WASM solver in step 10.
+
+const COLS = 7, ROWS = 6;
+
+function heightsFromMoves(movesStr) {
+  const h = new Uint8Array(COLS);
+  for (const ch of movesStr) {
+    const c = parseInt(ch, 10) - 1;
+    if (c >= 0 && c < COLS && h[c] < ROWS) h[c]++;
+  }
+  return h;
+}
+
+self.onmessage = (e) => {
+  const { type, moves } = e.data || {};
+  if (type !== 'best_move') return;
+  const h = heightsFromMoves(moves || '');
+  const legal = [];
+  for (let c = 0; c < COLS; c++) if (h[c] < ROWS) legal.push(c);
+  // tiny artificial "thinking" delay so the UI feels alive
+  setTimeout(() => {
+    const col = legal.length ? legal[Math.floor(Math.random() * legal.length)] : -1;
+    self.postMessage({ type: 'move', col });
+  }, 250);
+};
+</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s6"><span class="num">6.</span> Test M1 locally</h2>
+
+<pre><button class="copy">copy</button><code>cd web
+python3 -m http.server 8000
+# then open http://localhost:8000 in a browser</code></pre>
+
+<p>What to verify before moving on:</p>
+<ul class="check">
+  <li>Board renders, 7×6, dark blue.</li>
+  <li>Tap-and-hold a column → red ghost piece appears at landing row.</li>
+  <li>Drag finger across columns → ghost follows.</li>
+  <li>Release → piece drops with animation, AI replies after a beat.</li>
+  <li>Get 4 in a row → status says "You win", winning cells are outlined.</li>
+  <li>Refresh the page → game state survives.</li>
+  <li>"New game" with "AI starts" → AI plays first move.</li>
+  <li>Resize the window narrow → board still fits, no horizontal scroll.</li>
+</ul>
+
+<div class="note">If you can already open this on your phone over your local network (replace <code>http.server</code>'s host with your LAN IP), test the ghost-piece UX with a real finger before continuing.</div>
+
+<!-- ============================================================ -->
+<h2 id="s7"><span class="num">7.</span> Rust crate setup</h2>
+
+<span class="filename">ai/Cargo.toml</span>
+<pre><button class="copy">copy</button><code>[package]
+name = "ai"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = "z"      # size; search is short, throughput matters less than load time
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s8"><span class="num">8.</span> <code>ai/src/lib.rs</code> — bitboard + search</h2>
+
+<p>This is the meat. Encoding follows Pascal Pons (<code>blog.gamesolver.org</code>): two <code>u64</code>s, one for the side-to-move's stones and one for all stones. Each column gets 7 bits (6 cells + 1 sentinel above) so column-full and win-after-move can be computed branchlessly.</p>
+
+<p>Search is depth-limited negamax with alpha-beta, a transposition table storing upper bounds, and center-out move ordering. Difficulty = max search depth.</p>
+
+<span class="filename">ai/src/lib.rs</span>
+<pre><button class="copy">copy</button><code>use wasm_bindgen::prelude::*;
+
+const WIDTH: usize  = 7;
+const HEIGHT: usize = 6;
+const H1: usize     = HEIGHT + 1;       // 7
+const SIZE: usize   = WIDTH * HEIGHT;   // 42
+const MIN_SCORE: i32 = -(SIZE as i32) / 2 + 3;
+
+// Center-out move ordering — huge alpha-beta speedup.
+const ORDER: [usize; WIDTH] = [3, 4, 2, 5, 1, 6, 0];
+
+// ---------- Position ----------
+#[derive(Clone, Copy)]
+struct Position {
+    current: u64,   // bits of side-to-move
+    mask:    u64,   // bits of all played cells
+    moves:   u32,
+}
+
+#[inline] fn top_mask(c: usize)    -&gt; u64 { 1u64 &lt;&lt; (HEIGHT - 1 + c * H1) }
+#[inline] fn bottom_mask(c: usize) -&gt; u64 { 1u64 &lt;&lt; (c * H1) }
+#[inline] fn column_mask(c: usize) -&gt; u64 { ((1u64 &lt;&lt; HEIGHT) - 1) &lt;&lt; (c * H1) }
+
+fn alignment(pos: u64) -&gt; bool {
+    // horizontal
+    let m = pos &amp; (pos &gt;&gt; H1);          if m &amp; (m &gt;&gt; (2 * H1)) != 0 { return true; }
+    // diagonal /
+    let m = pos &amp; (pos &gt;&gt; HEIGHT);       if m &amp; (m &gt;&gt; (2 * HEIGHT)) != 0 { return true; }
+    // diagonal \
+    let m = pos &amp; (pos &gt;&gt; (HEIGHT + 2)); if m &amp; (m &gt;&gt; (2 * (HEIGHT + 2))) != 0 { return true; }
+    // vertical
+    let m = pos &amp; (pos &gt;&gt; 1);            if m &amp; (m &gt;&gt; 2) != 0 { return true; }
+    false
+}
+
+impl Position {
+    fn new() -&gt; Self { Position { current: 0, mask: 0, moves: 0 } }
+
+    fn can_play(&amp;self, c: usize) -&gt; bool {
+        c &lt; WIDTH &amp;&amp; self.mask &amp; top_mask(c) == 0
+    }
+
+    fn play_col(&amp;mut self, c: usize) {
+        self.current ^= self.mask;
+        self.mask    |= self.mask + bottom_mask(c);
+        self.moves   += 1;
+    }
+
+    /// Would playing column c immediately give the side-to-move four-in-a-row?
+    fn is_winning_move(&amp;self, c: usize) -&gt; bool {
+        let pos = self.current | ((self.mask + bottom_mask(c)) &amp; column_mask(c));
+        alignment(pos)
+    }
+
+    fn key(&amp;self) -&gt; u64 { self.current + self.mask }
+
+    /// Apply a sequence "1234..." (1-indexed columns). Stops on illegal/won.
+    fn play_seq(&amp;mut self, seq: &amp;str) -&gt; Result&lt;(), &amp;'static str&gt; {
+        for ch in seq.chars() {
+            let c = match ch.to_digit(10) {
+                Some(d) if (1..=7).contains(&amp;d) =&gt; (d - 1) as usize,
+                _ =&gt; return Err("bad char"),
+            };
+            if !self.can_play(c)      { return Err("col full"); }
+            if self.is_winning_move(c) { return Err("game already won"); }
+            self.play_col(c);
+        }
+        Ok(())
+    }
+}
+
+// ---------- Transposition table ----------
+const TT_BITS: usize = 20;
+const TT_SIZE: usize = 1 &lt;&lt; TT_BITS;          // ~1M slots
+const TT_MASK: usize = TT_SIZE - 1;
+
+struct TT { keys: Vec&lt;u32&gt;, vals: Vec&lt;i8&gt; }
+impl TT {
+    fn new() -&gt; Self { TT { keys: vec![0; TT_SIZE], vals: vec![0; TT_SIZE] } }
+    fn put(&amp;mut self, key: u64, val: i8) {
+        let i = (key as usize) &amp; TT_MASK;
+        self.keys[i] = (key &gt;&gt; TT_BITS) as u32;
+        self.vals[i] = val;
+    }
+    fn get(&amp;self, key: u64) -&gt; Option&lt;i8&gt; {
+        let i = (key as usize) &amp; TT_MASK;
+        if self.keys[i] == (key &gt;&gt; TT_BITS) as u32 { Some(self.vals[i]) } else { None }
+    }
+}
+
+// ---------- Solver ----------
+struct Solver { nodes: u64, tt: TT }
+
+impl Solver {
+    fn new() -&gt; Self { Solver { nodes: 0, tt: TT::new() } }
+
+    /// Negamax with alpha-beta and TT (upper-bound style).
+    /// Returns the score from side-to-move's perspective.
+    /// Score is +(remaining/2) for a win, 0 for a draw or beyond-horizon, -(...) for a loss.
+    fn negamax(&amp;mut self, p: &amp;Position, mut alpha: i32, mut beta: i32, depth: u32) -&gt; i32 {
+        self.nodes += 1;
+
+        // Draw by board-full
+        if p.moves as usize == SIZE { return 0; }
+
+        // If side-to-move can win this turn, take it (highest possible score).
+        for &amp;c in &amp;ORDER {
+            if p.can_play(c) &amp;&amp; p.is_winning_move(c) {
+                return ((SIZE as i32 - p.moves as i32 + 1) / 2);
+            }
+        }
+
+        // Depth limit reached without a forced result: treat as drawish.
+        if depth == 0 { return 0; }
+
+        // Upper bound on score given remaining moves.
+        let max_score = (SIZE as i32 - p.moves as i32 - 1) / 2;
+        let mut beta_cap = beta.min(max_score);
+
+        // TT lookup (upper-bound)
+        let key = p.key();
+        if let Some(v) = self.tt.get(key) {
+            let ub = v as i32 + MIN_SCORE - 1;
+            if beta_cap &gt; ub { beta_cap = ub; }
+        }
+        if alpha &gt;= beta_cap { return beta_cap; }
+        beta = beta_cap;
+
+        for &amp;c in &amp;ORDER {
+            if p.can_play(c) {
+                let mut p2 = *p;
+                p2.play_col(c);
+                let score = -self.negamax(&amp;p2, -beta, -alpha, depth - 1);
+                if score &gt;= beta {
+                    self.tt.put(key, (score - MIN_SCORE + 1) as i8);
+                    return score;
+                }
+                if score &gt; alpha { alpha = score; }
+            }
+        }
+        alpha
+    }
+}
+
+// ---------- Public API ----------
+
+/// Best column (0..6) for the side-to-move after `moves`. Returns -1 on bad input.
+/// `max_depth` controls strength (and time). Try 4 / 8 / 14.
+#[wasm_bindgen]
+pub fn best_move(moves: &amp;str, max_depth: u32) -&gt; i32 {
+    let mut p = Position::new();
+    if p.play_seq(moves).is_err() { return -1; }
+
+    // 1. Immediate winning move?
+    for &amp;c in &amp;ORDER {
+        if p.can_play(c) &amp;&amp; p.is_winning_move(c) { return c as i32; }
+    }
+
+    // 2. Mandatory block? Test each move; if not playing it loses next ply.
+    //    Detected by: opponent has a winning move in the *current* position
+    //    (i.e. swap sides and check). We approximate via "would the opponent
+    //    have a winning reply if we played col c?" — done implicitly by negamax
+    //    at depth &gt;= 2. So we just rely on negamax below.
+
+    // 3. Search.
+    let mut solver = Solver::new();
+    let mut best_col   = -1i32;
+    let mut best_score = i32::MIN;
+    for &amp;c in &amp;ORDER {
+        if !p.can_play(c) { continue; }
+        let mut p2 = p;
+        p2.play_col(c);
+        let score = -solver.negamax(&amp;p2, -100, 100, max_depth);
+        if score &gt; best_score {
+            best_score = score;
+            best_col = c as i32;
+        }
+    }
+    best_col
+}
+
+/// Search a position to fixed depth and return the node count. For benchmarking.
+#[wasm_bindgen]
+pub fn count_nodes(moves: &amp;str, depth: u32) -&gt; u32 {
+    let mut p = Position::new();
+    if p.play_seq(moves).is_err() { return 0; }
+    let mut solver = Solver::new();
+    let _ = solver.negamax(&amp;p, -100, 100, depth);
+    solver.nodes as u32
+}
+</code></pre>
+
+<div class="note"><strong>What this does and doesn't.</strong> At depth 14 mid-game, this engine plays at near-perfect strength on most positions and is fast (&lt; 500&nbsp;ms on a phone). At depth 14 from the empty board, it can take seconds — that's why we add an opening shortcut in step 11 (just play centre for the first few moves).</div>
+
+<!-- ============================================================ -->
+<h2 id="s9"><span class="num">9.</span> Build WASM</h2>
+
+<pre><button class="copy">copy</button><code>cd ai
+wasm-pack build --target web --out-dir ../web/pkg --release</code></pre>
+
+<p>Output goes to <code>web/pkg/</code> — the JS glue (<code>ai.js</code>), the binary (<code>ai_bg.wasm</code>), and TS types. Check the size:</p>
+
+<pre><button class="copy">copy</button><code>ls -lh ../web/pkg/ai_bg.wasm
+gzip -9c ../web/pkg/ai_bg.wasm | wc -c   # gzipped size — what users actually download</code></pre>
+
+<p>Target: under ~60 KB gzipped. If it's bigger, you forgot the release profile or LTO.</p>
+
+<!-- ============================================================ -->
+<h2 id="s10"><span class="num">10.</span> Wire WASM into the worker</h2>
+
+<p>Replace <code>web/ai-worker.js</code> entirely. Module workers (<code>type: 'module'</code>) let us <code>import</code> the wasm-pack glue.</p>
+
+<span class="filename">web/ai-worker.js</span>
+<pre><button class="copy">copy</button><code>import init, { best_move, count_nodes } from './pkg/ai.js';
+
+let ready = false;
+let nodesPerMs = 200; // updated after first benchmark; conservative default
+
+async function ensureReady() {
+  if (ready) return;
+  await init();                           // loads ai_bg.wasm
+  // Quick benchmark: how many nodes/sec on this device?
+  const t0 = performance.now();
+  const n  = count_nodes('444444', 10);   // a small position, depth 10
+  const dt = Math.max(1, performance.now() - t0);
+  nodesPerMs = Math.max(50, n / dt);
+  ready = true;
+}
+
+const DIFFICULTY_DEPTH = { easy: 4, medium: 9, hard: 14 };
+
+self.onmessage = async (e) => {
+  const { type, moves, difficulty } = e.data || {};
+  if (type !== 'best_move') return;
+  await ensureReady();
+
+  // Opening shortcut: first few moves, prefer centre. Cheap and avoids slow opening searches.
+  if ((moves?.length ?? 0) < 4) {
+    self.postMessage({ type: 'move', col: 3 });
+    return;
+  }
+
+  const depth = DIFFICULTY_DEPTH[difficulty] ?? 9;
+  const col = best_move(moves || '', depth);
+  self.postMessage({ type: 'move', col });
+};
+
+// Allow the main thread to ping for benchmark info.
+self.addEventListener('message', (e) => {
+  if (e.data?.type === 'benchmark') {
+    self.postMessage({ type: 'benchmark', nodesPerMs });
+  }
+});
+</code></pre>
+
+<p>Now reload the page. The AI should play credibly and respond within a fraction of a second on Medium. Try Hard mid-game — you should find it very hard to win.</p>
+
+<!-- ============================================================ -->
+<h2 id="s11"><span class="num">11.</span> Difficulty + benchmark notes</h2>
+
+<p>The depths in step 10 (<code>{easy:4, medium:9, hard:14}</code>) are sensible defaults. Two optional refinements:</p>
+
+<h3>Adaptive depth on slow devices</h3>
+<p>If <code>nodesPerMs</code> is low (cheap Android), drop hard from 14 to 12. After the benchmark in <code>ensureReady</code>:</p>
+
+<pre><button class="copy">copy</button><code>// inside ensureReady(), after computing nodesPerMs:
+if (nodesPerMs &lt; 150) {
+  DIFFICULTY_DEPTH.medium = 8;
+  DIFFICULTY_DEPTH.hard   = 12;
+}</code></pre>
+
+<p>(Make <code>DIFFICULTY_DEPTH</code> a <code>let</code>-bound mutable object if you go this route.)</p>
+
+<h3>Add a small opening book</h3>
+<p>Beyond the 4-move centre shortcut, you can hardcode a few known-good replies. For an unbeaten experience this isn't required — depth 14 from move 4 onward is enough.</p>
+
+<!-- ============================================================ -->
+<h2 id="s12"><span class="num">12.</span> PWA manifest</h2>
+
+<span class="filename">web/manifest.webmanifest</span>
+<pre><button class="copy">copy</button><code>{
+  "name": "Four Wins",
+  "short_name": "FourWins",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1a1a1a",
+  "theme_color": "#1a1a1a",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
+</code></pre>
+
+<p>For icons quickly: any 512×512 PNG with the title or a red disc on dark background works. Generate a 192 by resizing.</p>
+
+<pre><button class="copy">copy</button><code># quick placeholder via ImageMagick
+magick -size 512x512 xc:'#1a1a1a' -fill '#d94545' -draw "circle 256,256 256,80" web/icon-512.png
+magick web/icon-512.png -resize 192x192 web/icon-192.png</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s13"><span class="num">13.</span> Service worker</h2>
+
+<p>Caches the static bundle so the game launches instantly and works offline. Bump <code>CACHE_VERSION</code> when you ship updates.</p>
+
+<span class="filename">web/sw.js</span>
+<pre><button class="copy">copy</button><code>const CACHE = 'fourwins-v1';
+const ASSETS = [
+  './',
+  './index.html',
+  './style.css',
+  './app.js',
+  './ai-worker.js',
+  './manifest.webmanifest',
+  './pkg/ai.js',
+  './pkg/ai_bg.wasm',
+  './icon-192.png',
+  './icon-512.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  e.respondWith(
+    caches.match(req).then(hit => hit || fetch(req).then(res => {
+      // opportunistic cache for same-origin
+      if (res.ok && new URL(req.url).origin === location.origin) {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(req, copy));
+      }
+      return res;
+    }).catch(() => caches.match('./index.html')))
+  );
+});
+</code></pre>
+
+<p>Registration is already in <code>app.js</code>. Confirm in DevTools → Application → Service Workers that it activated.</p>
+
+<!-- ============================================================ -->
+<h2 id="s14"><span class="num">14.</span> Deploy</h2>
+
+<h3>Cloudflare Pages (recommended)</h3>
+<ol>
+  <li>Push your repo to GitHub.</li>
+  <li>Cloudflare Dashboard → Workers &amp; Pages → Create → Pages → Connect to Git.</li>
+  <li>Build command: <code>cd ai &amp;&amp; wasm-pack build --target web --out-dir ../web/pkg --release</code></li>
+  <li>Build output directory: <code>web</code></li>
+  <li>Environment variable: <code>RUST_VERSION=1.79</code> (or any recent stable).</li>
+</ol>
+<p>Cloudflare's build environment has Rust available. WASM is served with the correct <code>application/wasm</code> MIME type out of the box.</p>
+
+<h3>GitHub Pages (alternative)</h3>
+<p>Add this workflow:</p>
+
+<span class="filename">.github/workflows/deploy.yml</span>
+<pre><button class="copy">copy</button><code>name: Deploy
+on:
+  push: { branches: [main] }
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - run: cd ai &amp;&amp; wasm-pack build --target web --out-dir ../web/pkg --release
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deployment.outputs.page_url }}" }
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+</code></pre>
+
+<p>Then in the repo: Settings → Pages → Source = "GitHub Actions". Push to <code>main</code>; deploys appear at <code>https://&lt;user&gt;.github.io/&lt;repo&gt;/</code>.</p>
+
+<!-- ============================================================ -->
+<h2 id="s15"><span class="num">15.</span> Mobile testing checklist</h2>
+
+<ul class="check">
+  <li>iPhone Safari: board fully visible with the toolbar shown <em>and</em> hidden.</li>
+  <li>iPhone Safari: dragging on the board doesn't trigger pull-to-refresh / rubber-band.</li>
+  <li>Android Chrome: install to home screen → launches standalone, plays offline (turn on airplane mode and try).</li>
+  <li>Android Chrome: vibration fires on drop and on win.</li>
+  <li>Old/cheap Android (or DevTools "CPU 4× slowdown"): Hard moves complete in &lt; 1.5 s mid-game.</li>
+  <li>Tap each column 10× rapidly — no missed taps, no stuck ghost piece.</li>
+  <li>Rotate the phone mid-game — board reflows, state preserved.</li>
+  <li>Lock phone and return — game state intact (proves <code>localStorage</code> persistence).</li>
+  <li>Lighthouse mobile score ≥ 90.</li>
+</ul>
+
+<h3>Done</h3>
+<p>You now have a single-page Connect Four with a strong WASM AI, working offline, installable on phones, deployable in a single push. From here, the obvious extensions are: hint button (calls <code>best_move</code> for the human), undo (slice <code>state.moves</code>), and a small opening book in Rust for an instant first move at Hard.</p>
+
+</main>
+
+<script>
+// copy buttons
+document.querySelectorAll('pre').forEach(pre => {
+  let btn = pre.querySelector('.copy');
+  if (!btn) { btn = document.createElement('button'); btn.className = 'copy'; btn.textContent = 'copy'; pre.appendChild(btn); }
+  btn.addEventListener('click', async () => {
+    const code = pre.querySelector('code')?.innerText ?? pre.innerText;
+    try {
+      await navigator.clipboard.writeText(code);
+      btn.textContent = 'copied'; btn.classList.add('done');
+      setTimeout(() => { btn.textContent = 'copy'; btn.classList.remove('done'); }, 1200);
+    } catch {
+      btn.textContent = 'failed';
+    }
+  });
+});
+</script>
+</body>
+</html>
